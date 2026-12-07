@@ -22,7 +22,7 @@ def parseToolCall(tool_call):
     if tool_call.type == "function" and tool_call.function.name == "Read":
         filePath = json.loads(tool_call.function.arguments)
 
-        print("the filePath is :- ",filePath,file=sys.stderr)
+        # print("the filePath is :- ",filePath,file=sys.stderr)
         with open(filePath['file_path'],'r') as f:
             content = f.read()
             
@@ -41,6 +41,7 @@ def main():
     client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
 
     messages = [{"role": "user", "content": args.p}]
+    print("Logs from your program will appear here!", file=sys.stderr)
     while True:
         chat = client.chat.completions.create(
             model=MODEL,
@@ -65,16 +66,20 @@ def main():
         )
         if not chat.choices or len(chat.choices) == 0:
             raise RuntimeError("no choices in response")
-        messages.append({'role':'agent','content': chat.choices[0].message.content})
         if(not chat.choices[0].message.tool_calls):
             print(chat.choices[0].message.content)
             break
+        messages.append(chat.choices[0].message)
+        
+        
+        
         for tool_call in chat.choices[0].message.tool_calls:
             res = parseToolCall(tool_call)
+            # print('the tool call output:- ',res['content'],' ',res['id'],file=sys.stderr)
             messages.append({
                 "role": "tool",
-                "content" : res['content'],
-                "tool_call_id" : res['id']
+                "tool_call_id" : res['id'],
+                "content" : res['content']
             })
 
 
@@ -82,13 +87,8 @@ def main():
 
     # You can use print statements as follows for debugging, they'll be visible when running tests.
     
-    print("Logs from your program will appear here!", file=sys.stderr)
 
-    # TODO: Uncomment the following line to pass the first stage{
-    if(not chat.choices[0].message.content):
-        parseToolCall(chat.choices[0].message.tool_calls)    
-    else:
-        print(chat.choices[0].message.content)
+    
 
 
 if __name__ == "__main__":
