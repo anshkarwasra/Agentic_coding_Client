@@ -27,6 +27,11 @@ def parseToolCall(tool_call):
             content = f.read()
             
         return { 'content': content, 'id': tool_call.id }
+    elif tool_call.type == "function" and tool_call.function.name == "Write":
+        arguments = json.loads(tool_call.function.arguments)
+        with open(arguments['file_path'],'w') as f:
+            f.write(arguments['content'])
+        return { "content" : arguments['content'] , "id": tool_call.id }    
             
     
 
@@ -62,8 +67,28 @@ def main():
                             "required": ["file_path"]
                         }
                     }
-            },],
-        )
+            },
+            {
+            "type": "function",
+            "function": {
+                "name": "Write",
+                "description": "Write content to a file",
+                "parameters": {
+                "type": "object",
+                "required": ["file_path", "content"],
+                "properties": {
+                    "file_path": {
+                    "type": "string",
+                    "description": "The path of the file to write to"
+                    },
+                    "content": {
+                    "type": "string",
+                    "description": "The content to write to the file"
+                    }
+                }
+                }
+            }
+            }])
         if not chat.choices or len(chat.choices) == 0:
             raise RuntimeError("no choices in response")
         if(not chat.choices[0].message.tool_calls):
