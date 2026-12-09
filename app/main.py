@@ -2,7 +2,9 @@ import argparse
 import os
 import json
 import sys
-
+import subprocess
+import shlex
+from subprocess import CalledProcessError
 from openai import OpenAI
 
 # CodeCrafters sets OPENROUTER_API_KEY and OPENROUTER_BASE_URL when it runs your tests.
@@ -22,16 +24,26 @@ def parseToolCall(tool_call):
     if tool_call.type == "function" and tool_call.function.name == "Read":
         filePath = json.loads(tool_call.function.arguments)
 
-        # print("the filePath is :- ",filePath,file=sys.stderr)
+        print("this is read command",file=sys.stderr)
         with open(filePath['file_path'],'r') as f:
             content = f.read()
             
         return { 'content': content, 'id': tool_call.id }
     elif tool_call.type == "function" and tool_call.function.name == "Write":
+        print('this is a write command',file=sys.stderr)
         arguments = json.loads(tool_call.function.arguments)
         with open(arguments['file_path'],'w') as f:
             f.write(arguments['content'])
         return { "content" : arguments['content'] , "id": tool_call.id }    
+    elif tool_call.type == "function" and tool_call.function.name == "Bash":
+        print('this is a bash command',file=sys.stderr)
+        arguments = json.loads(tool_call.function.arguments)
+        try:
+            out = subprocess.run(shlex.split(arguments["command"]),capture_output=True,text=True)
+            return { "content": out.stdout,"id":tool_call.id }
+        except Exception as e:
+            return { "content":str(e),"id": tool_call.id }
+            
             
     
 
@@ -69,25 +81,42 @@ def main():
                     }
             },
             {
-            "type": "function",
-            "function": {
-                "name": "Write",
-                "description": "Write content to a file",
-                "parameters": {
-                "type": "object",
-                "required": ["file_path", "content"],
-                "properties": {
-                    "file_path": {
-                    "type": "string",
-                    "description": "The path of the file to write to"
-                    },
-                    "content": {
-                    "type": "string",
-                    "description": "The content to write to the file"
+                "type": "function",
+                "function": {
+                    "name": "Write",
+                    "description": "Write content to a file",
+                    "parameters": {
+                    "type": "object",
+                    "required": ["file_path", "content"],
+                    "properties": {
+                        "file_path": {
+                        "type": "string",
+                        "description": "The path of the file to write to"
+                        },
+                        "content": {
+                        "type": "string",
+                        "description": "The content to write to the file"
+                        }
+                    }
                     }
                 }
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "Bash",
+                    "description": "Execute a shell command",
+                    "parameters": {
+                    "type": "object",
+                    "required": ["command"],
+                    "properties": {
+                        "command": {
+                        "type": "string",
+                        "description": "The command to execute"
+                        }
+                    }
+                    }
                 }
-            }
             }])
         if not chat.choices or len(chat.choices) == 0:
             raise RuntimeError("no choices in response")
@@ -100,7 +129,7 @@ def main():
         
         for tool_call in chat.choices[0].message.tool_calls:
             res = parseToolCall(tool_call)
-            # print('the tool call output:- ',res['content'],' ',res['id'],file=sys.stderr)
+            print('the tool call output:- ',res['content'],' ',res['id'],file=sys.stderr)
             messages.append({
                 "role": "tool",
                 "tool_call_id" : res['id'],
