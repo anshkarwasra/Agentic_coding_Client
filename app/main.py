@@ -46,6 +46,7 @@ def parseToolCall(tool_call):
             return { "content":str(e),"id": tool_call.id }
     elif tool_call.type == "function" and tool_call.function.name == "LSP":
         print("executing a LSP tool call",file=sys.stderr)
+        lspClient = LSPClient()
             # arguments = json.loads(tool_call.function.arguments)
             # print("the operation is :- ",arguments["operation"]," and the rest of params are :- ",{k:v for k,v in arguments.items() if k != "operation"},file=sys.stderr)
             # res       = lsp_client.request(arguments["operation"],{k:v for k,v in arguments.items() if k != "operation"})
