@@ -3,7 +3,7 @@ import os
 import json
 import sys
 import subprocess
-from lspClient.lsp_client import LSPClient
+from app.lspClient.lsp_client import LSPClient
 import shlex
 from subprocess import CalledProcessError
 from openai import OpenAI
