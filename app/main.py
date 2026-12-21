@@ -68,8 +68,9 @@ def main():
 
     messages = [{"role": "user", "content": args.p}]
     print("Logs from your program will appear here!", file=sys.stderr)
-    lsp_client = LSPClient()
-    if not lsp_client:
+    try:
+        lsp_client = LSPClient()
+    except Exception as e:
         print("lsp client is not initialized",file=sys.stderr)
     while True:
         chat = client.chat.completions.create(
