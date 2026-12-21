@@ -47,9 +47,10 @@ def parseToolCall(tool_call,lsp_client=None):
     elif tool_call.type == "function" and tool_call.function.name == "LSP":
         if lsp_client:
             print("executing a LSP tool call",file=sys.stderr)
-            arguments = json.loads(tool_call.function.arguments)
-            res       = lsp_client.request(arguments["operation"],arguments[1:])
-            return {"content":res,"id":tool_call.id}
+            # arguments = json.loads(tool_call.function.arguments)
+            # print("the operation is :- ",arguments["operation"]," and the rest of params are :- ",{k:v for k,v in arguments.items() if k != "operation"},file=sys.stderr)
+            # res       = lsp_client.request(arguments["operation"],{k:v for k,v in arguments.items() if k != "operation"})
+            return {"content":"LSP is not implemented yet","id":tool_call.id}
              
             
             
@@ -126,37 +127,6 @@ def main():
                         "description": "The command to execute"
                         }
                     }
-                    }
-                }
-            },
-            {
-                "type": "function",
-                "function": {
-                    "name": "LSP",
-                    "description": "Returns the file, line, and character where a symbol is defined.",
-                    "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "operation": {
-                        "type": "string",
-                        "enum": ["goToDefinition"]
-                        },
-                        "filePath": {
-                        "type": "string",
-                        "description": "Absolute path, or a path relative to the agent's current working directory."
-                        },
-                        "line": {
-                        "type": "integer",
-                        "minimum": 1,
-                        "description": "1-based line number of the symbol."
-                        },
-                        "character": {
-                        "type": "integer",
-                        "minimum": 1,
-                        "description": "1-based character offset in UTF-16 code units (same as character count for ASCII)."
-                        }
-                    },
-                    "required": ["operation", "filePath", "line", "character"]
                     }
                 }
             },
