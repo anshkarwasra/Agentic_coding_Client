@@ -3,6 +3,7 @@ import os
 import json
 import sys
 import subprocess
+from lspClient.lsp_client import LSPClient
 import shlex
 from subprocess import CalledProcessError
 from openai import OpenAI
@@ -15,7 +16,7 @@ BASE_URL = os.getenv("OPENROUTER_BASE_URL", default="https://openrouter.ai/api/v
 # CodeCrafters sets OPENROUTER_MODEL to anthropic/claude-haiku-4.5 when it runs your tests. Locally, you can set it to any model.
 MODEL = os.getenv("OPENROUTER_MODEL", default="anthropic/claude-haiku-4.5")
 
-def parseToolCall(tool_call): 
+def parseToolCall(tool_call,lsp_client=None): 
     '''
     Prases  the tool called during a chat request 
     tool_call: the tool call used in that perticular request.
@@ -43,6 +44,13 @@ def parseToolCall(tool_call):
             return { "content": out.stdout,"id":tool_call.id }
         except Exception as e:
             return { "content":str(e),"id": tool_call.id }
+    elif tool_call.type == "function" and tool_call.function.name == "LSP":
+        if lsp_client:
+            print("executing a LSP tool call",file=sys.stderr)
+            arguments = json.loads(tool_call.function.arguments)
+            res       = lsp_client.request(arguments["operation"],arguments[1:])
+            return {"content":res,"id":tool_call.id}
+             
             
             
     
@@ -59,6 +67,9 @@ def main():
 
     messages = [{"role": "user", "content": args.p}]
     print("Logs from your program will appear here!", file=sys.stderr)
+    lsp_client = LSPClient()
+    if not lsp_client:
+        print("lsp client is not initialized",file=sys.stderr)
     while True:
         chat = client.chat.completions.create(
             model=MODEL,
@@ -117,7 +128,70 @@ def main():
                     }
                     }
                 }
-            }])
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "LSP",
+                    "description": "Returns the file, line, and character where a symbol is defined.",
+                    "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "operation": {
+                        "type": "string",
+                        "enum": ["goToDefinition"]
+                        },
+                        "filePath": {
+                        "type": "string",
+                        "description": "Absolute path, or a path relative to the agent's current working directory."
+                        },
+                        "line": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "1-based line number of the symbol."
+                        },
+                        "character": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "1-based character offset in UTF-16 code units (same as character count for ASCII)."
+                        }
+                    },
+                    "required": ["operation", "filePath", "line", "character"]
+                    }
+                }
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "LSP",
+                    "description": "Returns the file, line, and character where a symbol is defined.",
+                    "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "operation": {
+                        "type": "string",
+                        "enum": ["goToDefinition"]
+                        },
+                        "filePath": {
+                        "type": "string",
+                        "description": "Absolute path, or a path relative to the agent's current working directory."
+                        },
+                        "line": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "1-based line number of the symbol."
+                        },
+                        "character": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "1-based character offset in UTF-16 code units (same as character count for ASCII)."
+                        }
+                    },
+                    "required": ["operation", "filePath", "line", "character"]
+                    }
+                }
+            },
+            ])
         if not chat.choices or len(chat.choices) == 0:
             raise RuntimeError("no choices in response")
         if(not chat.choices[0].message.tool_calls):
@@ -128,7 +202,7 @@ def main():
         
         
         for tool_call in chat.choices[0].message.tool_calls:
-            res = parseToolCall(tool_call)
+            res = parseToolCall(tool_call,lsp_client=lsp_client)
             print('the tool call output:- ',res['content'],' ',res['id'],file=sys.stderr)
             messages.append({
                 "role": "tool",
