@@ -16,7 +16,7 @@ BASE_URL = os.getenv("OPENROUTER_BASE_URL", default="https://openrouter.ai/api/v
 # CodeCrafters sets OPENROUTER_MODEL to anthropic/claude-haiku-4.5 when it runs your tests. Locally, you can set it to any model.
 MODEL = os.getenv("OPENROUTER_MODEL", default="anthropic/claude-haiku-4.5")
 
-def parseToolCall(tool_call,lsp_client=None): 
+def parseToolCall(tool_call): 
     '''
     Prases  the tool called during a chat request 
     tool_call: the tool call used in that perticular request.
@@ -45,12 +45,11 @@ def parseToolCall(tool_call,lsp_client=None):
         except Exception as e:
             return { "content":str(e),"id": tool_call.id }
     elif tool_call.type == "function" and tool_call.function.name == "LSP":
-        if lsp_client:
-            print("executing a LSP tool call",file=sys.stderr)
+        print("executing a LSP tool call",file=sys.stderr)
             # arguments = json.loads(tool_call.function.arguments)
             # print("the operation is :- ",arguments["operation"]," and the rest of params are :- ",{k:v for k,v in arguments.items() if k != "operation"},file=sys.stderr)
             # res       = lsp_client.request(arguments["operation"],{k:v for k,v in arguments.items() if k != "operation"})
-            return {"content":"LSP is not implemented yet","id":tool_call.id}
+        return {"content":"LSP is not implemented yet","id":tool_call.id}
              
             
             
@@ -68,9 +67,6 @@ def main():
 
     messages = [{"role": "user", "content": args.p}]
     print("Logs from your program will appear here!", file=sys.stderr)
-    lsp_client = LSPClient()
-    if not lsp_client:
-        print("lsp client is not initialized",file=sys.stderr)
     while True:
         chat = client.chat.completions.create(
             model=MODEL,
@@ -172,7 +168,7 @@ def main():
         
         
         for tool_call in chat.choices[0].message.tool_calls:
-            res = parseToolCall(tool_call,lsp_client=lsp_client)
+            res = parseToolCall(tool_call)
             print('the tool call output:- ',res['content'],' ',res['id'],file=sys.stderr)
             messages.append({
                 "role": "tool",
