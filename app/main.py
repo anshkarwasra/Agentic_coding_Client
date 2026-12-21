@@ -68,6 +68,7 @@ def main():
 
     messages = [{"role": "user", "content": args.p}]
     print("Logs from your program will appear here!", file=sys.stderr)
+    lsp_client = None
     try:
         lsp_client = LSPClient()
     except Exception as e:
