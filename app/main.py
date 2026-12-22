@@ -27,18 +27,75 @@ def parseToolCall(tool_call,lsp_client=None):
 
     '''
     if tool_call.type == "function" and tool_call.function.name == "Read":
-        filePath = json.loads(tool_call.function.arguments)
+        arguments = json.loads(tool_call.function.arguments)
 
         print("this is read command",file=sys.stderr)
-        with open(filePath['file_path'],'r') as f:
+        with open(arguments['file_path'],'r') as f:
             content = f.read()
+        if lsp_client:
+            document_versions = getattr(lsp_client,"document_versions",None)
+            file_path = Path(arguments["file_path"]).resolve()
+            uri = file_path.as_uri()
+            if document_versions is None:
+                document_versions = {}
+                lsp_client.document_versions = document_versions
+            if uri not in document_versions:
+                language_map = getattr(lsp_client, "extension_to_language", None)
+                if language_map is None:
+                    language_map = getattr(lsp_client, "extensionToLanguage", {})
+                try:
+                    langId = language_map[file_path.suffix]
+                    
+                    didOpenParams = {
+                        "uri": uri,
+                        "languageId": langId,
+                        "version": 1,
+                        "text": file_path.read_text(),
+                    }
+                    lsp_client.notify("textDocument/didOpen", {"textDocument": didOpenParams})
+                    document_versions[uri] = 1
+                except:
+                    pass
+            
             
         return { 'content': content, 'id': tool_call.id }
     elif tool_call.type == "function" and tool_call.function.name == "Write":
         print('this is a write command',file=sys.stderr)
+        
         arguments = json.loads(tool_call.function.arguments)
         with open(arguments['file_path'],'w') as f:
             f.write(arguments['content'])
+        if lsp_client:
+            document_versions = getattr(lsp_client,"document_versions",None)
+            file_path = Path(arguments["file_path"]).resolve()
+            uri = file_path.as_uri()
+            if document_versions is None:
+                document_versions = {}
+                lsp_client.document_versions = document_versions
+            if uri in document_versions:
+                updatedVersion = document_versions[uri] +1
+                writeNotifyParams = {
+                    "textDocument" : { "uri":uri,"version": updatedVersion },
+                    "contentChanges" : [{"text":arguments['content']}]
+                }
+                document_versions[uri] = updatedVersion
+                lsp_client.notify("textDocument/didChange",writeNotifyParams)
+            else:
+                language_map = getattr(lsp_client, "extension_to_language", None)
+                if language_map is None:
+                    language_map = getattr(lsp_client, "extensionToLanguage", {})
+                try:
+                    langId = language_map[file_path.suffix]
+                    lsp_client.notify("textDocument/didOpen",{"textDocument":{
+                        "uri": uri,
+                        "languageId": langId,
+                        "version": 1,
+                        "text": file_path.read_text(),
+                    }})
+                    document_versions[uri] = 1
+                except:
+                    pass
+            
         return { "content" : arguments['content'] , "id": tool_call.id }    
     elif tool_call.type == "function" and tool_call.function.name == "Bash":
         print('this is a bash command',file=sys.stderr)
@@ -50,16 +107,16 @@ def parseToolCall(tool_call,lsp_client=None):
             return { "content":str(e),"id": tool_call.id }
     elif tool_call.type == "function" and tool_call.function.name == "LSP":
         if lsp_client:
-            print("executing a LSP tool call",file=sys.stderr)
+            # print("executing a LSP tool call",file=sys.stderr)
             arguments = json.loads(tool_call.function.arguments)
-            opened_documents = getattr(lsp_client, "opened_documents", None)
-            if opened_documents is None:
-                opened_documents = set()
-                lsp_client.opened_documents = opened_documents
+            document_versions = getattr(lsp_client, "document_versions", None)
+            if document_versions is None:
+                document_versions = {}
+                lsp_client.document_versions = document_versions
             file_path = Path(arguments["filePath"]).resolve()
             uri = file_path.as_uri()
 
-            if uri not in opened_documents:
+            if uri not in document_versions:
                 language_map = getattr(lsp_client, "extension_to_language", None)
                 if language_map is None:
                     language_map = getattr(lsp_client, "extensionToLanguage", {})
@@ -72,7 +129,7 @@ def parseToolCall(tool_call,lsp_client=None):
                     "text": file_path.read_text(),
                 }
                 lsp_client.notify("textDocument/didOpen", {"textDocument": didOpenParams})
-                opened_documents.add(uri)
+                document_versions[uri] = 1
             defParams = {
                 "textDocument": {"uri": uri},
                 "position": {
