@@ -39,6 +39,9 @@ class LSPClient:
 
     def notifications(self, after=0, timeout_ms=0):
         return self.call("notifications", {"after": after, "timeoutMs": timeout_ms})
+    
+    def resolveLspFilePath(self,file_path):
+        return f"file:///{file_path}"
 
 
 

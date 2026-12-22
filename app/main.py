@@ -3,6 +3,8 @@ import os
 import json
 import sys
 import subprocess
+from urllib.parse import unquote,urlparse
+from pathlib import Path
 from app.lspClient.lsp_client import LSPClient
 import shlex
 from subprocess import CalledProcessError
@@ -15,6 +17,8 @@ BASE_URL = os.getenv("OPENROUTER_BASE_URL", default="https://openrouter.ai/api/v
 
 # CodeCrafters sets OPENROUTER_MODEL to anthropic/claude-haiku-4.5 when it runs your tests. Locally, you can set it to any model.
 MODEL = os.getenv("OPENROUTER_MODEL", default="anthropic/claude-haiku-4.5")
+
+
 
 def parseToolCall(tool_call,lsp_client=None): 
     '''
@@ -47,9 +51,48 @@ def parseToolCall(tool_call,lsp_client=None):
     elif tool_call.type == "function" and tool_call.function.name == "LSP":
         if lsp_client:
             print("executing a LSP tool call",file=sys.stderr)
-            # arguments = json.loads(tool_call.function.arguments)
-            # print("the operation is :- ",arguments["operation"]," and the rest of params are :- ",{k:v for k,v in arguments.items() if k != "operation"},file=sys.stderr)
-            # res       = lsp_client.request(arguments["operation"],{k:v for k,v in arguments.items() if k != "operation"})
+            arguments = json.loads(tool_call.function.arguments)
+            opened_documents = getattr(lsp_client, "opened_documents", None)
+            if opened_documents is None:
+                opened_documents = set()
+                lsp_client.opened_documents = opened_documents
+            if(arguments["operation"] == "goToDefinition"):
+                file_path = Path(arguments["filePath"]).resolve()
+                uri = file_path.as_uri()
+
+                if uri not in opened_documents:
+                    language_map = getattr(lsp_client, "extension_to_language", None)
+                    if language_map is None:
+                        language_map = getattr(lsp_client, "extensionToLanguage", {})
+                    langId = language_map[file_path.suffix]
+                    
+                    didOpenParams = {
+                        "uri": uri,
+                        "languageId": langId,
+                        "version": 1,
+                        "text": file_path.read_text(),
+                    }
+                    lsp_client.notify("textDocument/didOpen", {"textDocument": didOpenParams})
+                    opened_documents.add(uri)
+
+                defParams = {
+                    "textDocument": {"uri": uri},
+                    "position": {
+                        "line": arguments["line"] - 1,
+                        "character": arguments["character"] - 1,
+                    },
+                }
+                res = lsp_client.request("textDocument/definition", defParams)
+                if not res:
+                    return {"content": "Definition not found", "id": tool_call.id}
+
+                location = res[0] if isinstance(res, list) else res
+                target_path = Path(unquote(urlparse(location["uri"]).path)).resolve()
+                rel_path = os.path.relpath(target_path, Path.cwd())
+                start = location["range"]["start"]
+                content = f"Defined in {rel_path}:{start['line'] + 1}:{start['character'] + 1}"
+                return {"content": content, "id": tool_call.id}
+                
             return {"content":"LSP is not implemented yet","id":tool_call.id}
              
             
