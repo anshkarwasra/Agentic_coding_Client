@@ -56,32 +56,31 @@ def parseToolCall(tool_call,lsp_client=None):
             if opened_documents is None:
                 opened_documents = set()
                 lsp_client.opened_documents = opened_documents
-            if(arguments["operation"] == "goToDefinition"):
-                file_path = Path(arguments["filePath"]).resolve()
-                uri = file_path.as_uri()
+            file_path = Path(arguments["filePath"]).resolve()
+            uri = file_path.as_uri()
 
-                if uri not in opened_documents:
-                    language_map = getattr(lsp_client, "extension_to_language", None)
-                    if language_map is None:
-                        language_map = getattr(lsp_client, "extensionToLanguage", {})
-                    langId = language_map[file_path.suffix]
+            if uri not in opened_documents:
+                language_map = getattr(lsp_client, "extension_to_language", None)
+                if language_map is None:
+                    language_map = getattr(lsp_client, "extensionToLanguage", {})
+                langId = language_map[file_path.suffix]
                     
-                    didOpenParams = {
-                        "uri": uri,
-                        "languageId": langId,
-                        "version": 1,
-                        "text": file_path.read_text(),
-                    }
-                    lsp_client.notify("textDocument/didOpen", {"textDocument": didOpenParams})
-                    opened_documents.add(uri)
-
-                defParams = {
-                    "textDocument": {"uri": uri},
-                    "position": {
-                        "line": arguments["line"] - 1,
-                        "character": arguments["character"] - 1,
-                    },
+                didOpenParams = {
+                    "uri": uri,
+                    "languageId": langId,
+                    "version": 1,
+                    "text": file_path.read_text(),
                 }
+                lsp_client.notify("textDocument/didOpen", {"textDocument": didOpenParams})
+                opened_documents.add(uri)
+            defParams = {
+                "textDocument": {"uri": uri},
+                "position": {
+                    "line": arguments["line"] - 1,
+                    "character": arguments["character"] - 1,
+                },
+            }
+            if arguments["operation"] == "goToDefinition":
                 res = lsp_client.request("textDocument/definition", defParams)
                 if not res:
                     return {"content": "Definition not found", "id": tool_call.id}
@@ -92,8 +91,25 @@ def parseToolCall(tool_call,lsp_client=None):
                 start = location["range"]["start"]
                 content = f"Defined in {rel_path}:{start['line'] + 1}:{start['character'] + 1}"
                 return {"content": content, "id": tool_call.id}
+            elif arguments["operation"] == "findReferences":
+                defParams["context"] = { "includeDeclaration": True }
+                res = lsp_client.request("textDocument/references",defParams)
+                refFiles = set()
+                if isinstance(res,list):
+                    outStr = ''
+                    for ref in res:
+                        target_path = Path(unquote(urlparse(ref["uri"]).path)).resolve()
+                        rel_path = os.path.relpath(target_path,Path.cwd())
+                        if not rel_path in refFiles:
+                            refFiles.add(rel_path)
+                            outStr += f'{rel_path}:\n'
+                        start = ref["range"]["start"]
+                        outStr += f"Line {start["line"]+1}:{start["character"]+1}\n"
+                    content = f"found {len(res)} references accross {len(refFiles)} files: \n"+outStr
+                    return {"content":content,"id":tool_call.id}
+                        
                 
-            return {"content":"LSP is not implemented yet","id":tool_call.id}
+            
              
             
             
@@ -185,7 +201,7 @@ def main():
                     "properties": {
                         "operation": {
                         "type": "string",
-                        "enum": ["goToDefinition"]
+                        "enum": ["goToDefinition","findReferences"]
                         },
                         "filePath": {
                         "type": "string",
