@@ -30,73 +30,78 @@ def parseToolCall(tool_call,lsp_client=None):
         arguments = json.loads(tool_call.function.arguments)
 
         print("this is read command",file=sys.stderr)
-        with open(arguments['file_path'],'r') as f:
-            content = f.read()
-        if lsp_client:
-            document_versions = getattr(lsp_client,"document_versions",None)
-            file_path = Path(arguments["file_path"]).resolve()
-            uri = file_path.as_uri()
-            if document_versions is None:
-                document_versions = {}
-                lsp_client.document_versions = document_versions
-            if uri not in document_versions:
-                language_map = getattr(lsp_client, "extension_to_language", None)
-                if language_map is None:
-                    language_map = getattr(lsp_client, "extensionToLanguage", {})
-                try:
-                    langId = language_map[file_path.suffix]
+        try:
+            with open(arguments['file_path'],'r') as f:
+                content = f.read()
+            if lsp_client:
+                document_versions = getattr(lsp_client,"document_versions",None)
+                file_path = Path(arguments["file_path"]).resolve()
+                uri = file_path.as_uri()
+                if document_versions is None:
+                    document_versions = {}
+                    lsp_client.document_versions = document_versions
+                if uri not in document_versions:
+                    language_map = getattr(lsp_client, "extension_to_language", None)
+                    if language_map is None:
+                        language_map = getattr(lsp_client, "extensionToLanguage", {})
+                    try:
+                        langId = language_map[file_path.suffix]
                     
-                    didOpenParams = {
-                        "uri": uri,
-                        "languageId": langId,
-                        "version": 1,
-                        "text": file_path.read_text(),
-                    }
-                    lsp_client.notify("textDocument/didOpen", {"textDocument": didOpenParams})
-                    document_versions[uri] = 1
-                except:
-                    pass
+                        didOpenParams = {
+                            "uri": uri,
+                            "languageId": langId,
+                            "version": 1,
+                            "text": file_path.read_text(),
+                        }
+                        lsp_client.notify("textDocument/didOpen", {"textDocument": didOpenParams})
+                        document_versions[uri] = 1
+                    except:
+                        pass
             
             
-        return { 'content': content, 'id': tool_call.id }
+            return { 'content': content, 'id': tool_call.id }
+        except Exception as e:
+            return f"Failed to read file {arguments['file_path']}: {e}"
     elif tool_call.type == "function" and tool_call.function.name == "Write":
         print('this is a write command',file=sys.stderr)
         
         arguments = json.loads(tool_call.function.arguments)
-        with open(arguments['file_path'],'w') as f:
-            f.write(arguments['content'])
-        if lsp_client:
-            document_versions = getattr(lsp_client,"document_versions",None)
-            file_path = Path(arguments["file_path"]).resolve()
-            uri = file_path.as_uri()
-            if document_versions is None:
-                document_versions = {}
-                lsp_client.document_versions = document_versions
-            if uri in document_versions:
-                updatedVersion = document_versions[uri] +1
-                writeNotifyParams = {
-                    "textDocument" : { "uri":uri,"version": updatedVersion },
-                    "contentChanges" : [{"text":arguments['content']}]
-                }
-                document_versions[uri] = updatedVersion
-                lsp_client.notify("textDocument/didChange",writeNotifyParams)
-            else:
-                language_map = getattr(lsp_client, "extension_to_language", None)
-                if language_map is None:
-                    language_map = getattr(lsp_client, "extensionToLanguage", {})
-                try:
-                    langId = language_map[file_path.suffix]
-                    lsp_client.notify("textDocument/didOpen",{"textDocument":{
-                        "uri": uri,
-                        "languageId": langId,
-                        "version": 1,
-                        "text": file_path.read_text(),
-                    }})
-                    document_versions[uri] = 1
-                except:
-                    pass
-            
-        return { "content" : arguments['content'] , "id": tool_call.id }    
+        try:
+            with open(arguments['file_path'],'w') as f:
+                f.write(arguments['content'])
+            if lsp_client:
+                document_versions = getattr(lsp_client,"document_versions",None)
+                file_path = Path(arguments["file_path"]).resolve()
+                uri = file_path.as_uri()
+                if document_versions is None:
+                    document_versions = {}
+                    lsp_client.document_versions = document_versions
+                if uri in document_versions:
+                    updatedVersion = document_versions[uri] +1
+                    writeNotifyParams = {
+                        "textDocument" : { "uri":uri,"version": updatedVersion },
+                        "contentChanges" : [{"text":arguments['content']}]
+                    }
+                    lsp_client.notify("textDocument/didChange",writeNotifyParams)
+                    document_versions[uri] = updatedVersion
+                else:
+                    language_map = getattr(lsp_client, "extension_to_language", None)
+                    if language_map is None:
+                        language_map = getattr(lsp_client, "extensionToLanguage", {})
+                    try:
+                        langId = language_map[file_path.suffix]
+                        lsp_client.notify("textDocument/didOpen",{"textDocument":{
+                            "uri": uri,
+                            "languageId": langId,
+                            "version": 1,
+                            "text": file_path.read_text(),
+                        }})
+                        document_versions[uri] = 1
+                    except:
+                        pass
+            return { "content" : arguments['content'] , "id": tool_call.id }    
+        except Exception as e:
+            return f"failed to write in file {arguments['file_path']}: {e}"  
     elif tool_call.type == "function" and tool_call.function.name == "Bash":
         print('this is a bash command',file=sys.stderr)
         arguments = json.loads(tool_call.function.arguments)
@@ -111,6 +116,10 @@ def parseToolCall(tool_call,lsp_client=None):
             arguments = json.loads(tool_call.function.arguments)
             document_versions = getattr(lsp_client, "document_versions", None)
             if document_versions is None:
+                
+                
+                
+                
                 document_versions = {}
                 lsp_client.document_versions = document_versions
             file_path = Path(arguments["filePath"]).resolve()
@@ -164,13 +173,85 @@ def parseToolCall(tool_call,lsp_client=None):
                         outStr += f"Line {start["line"]+1}:{start["character"]+1}\n"
                     content = f"found {len(res)} references accross {len(refFiles)} files: \n"+outStr
                     return {"content":content,"id":tool_call.id}
-                        
+
+
+def get_document_versions(lsp_client):
+    versions = getattr(lsp_client, "document_versions", None)
+    if versions is None:
+        versions = {}
+        lsp_client.document_versions = versions
+    return versions                        
                 
-            
+         
              
-            
-            
-    
+def collect_new_diagnostics(lsp_client):
+    if lsp_client is None:
+        return None
+
+    cursor = getattr(lsp_client, "notification_cursor", 0)
+    batch = lsp_client.notifications(after=cursor, timeout_ms=0)
+    lsp_client.notification_cursor = batch["cursor"]
+    current_diagnostics = getattr(lsp_client, "current_diagnostics", {})
+    shown_diagnostics = getattr(lsp_client, "shown_diagnostics", {})
+    updated_uris = set()
+
+    for notification in batch.get("notifications", []):
+        if notification.get("method") != "textDocument/publishDiagnostics":
+            continue
+        params = notification["params"]
+        uri = params["uri"]
+        version = params.get("version")
+        if version is not None and version != get_document_versions(lsp_client).get(
+            uri
+        ):
+            continue
+        current_diagnostics[uri] = params.get("diagnostics", [])
+        updated_uris.add(uri)
+
+    lsp_client.current_diagnostics = current_diagnostics
+    new_by_uri = {}
+    for uri in updated_uris:
+        diagnostics = current_diagnostics[uri]
+        previously_shown = shown_diagnostics.get(uri, set())
+        new_diagnostics = [
+            diagnostic
+            for diagnostic in diagnostics
+            if json.dumps(diagnostic, sort_keys=True) not in previously_shown
+        ]
+        shown_diagnostics[uri] = {
+            json.dumps(diagnostic, sort_keys=True) for diagnostic in diagnostics
+        }
+        if new_diagnostics:
+            new_by_uri[uri] = new_diagnostics
+    lsp_client.shown_diagnostics = shown_diagnostics
+
+    if not new_by_uri:
+        return None
+    sections = []
+    for uri, diagnostics in new_by_uri.items():
+        path = Path(unquote(urlparse(uri).path)).resolve()
+        relative_path = os.path.relpath(path, Path.cwd())
+        lines = [f"{relative_path}:"]
+        for diagnostic in diagnostics:
+            start = diagnostic["range"]["start"]
+            lines.append(
+                f"  [Line {start['line'] + 1}:{start['character'] + 1}] {diagnostic['message']}"
+            )
+        sections.append("\n".join(lines))
+    return (
+        "<new-diagnostics>The following new diagnostic issues were detected:\n\n"
+        + "\n\n".join(sections)
+        + "</new-diagnostics>"
+    )
+
+
+def append_diagnostic_feedback(messages, diagnostic_feedback):
+    for message in reversed(messages):
+        if message.get("role") == "tool":
+            previous_content = message.get("content") or ""
+            message["content"] = f"{previous_content}\n\n{diagnostic_feedback}".strip()
+            return
+    messages.append({"role": "user", "content": diagnostic_feedback})
 
 def main():
     p = argparse.ArgumentParser()
@@ -186,10 +267,13 @@ def main():
     print("Logs from your program will appear here!", file=sys.stderr)
     lsp_client = None
     try:
-        lsp_client = LSPClient()
+        lsp_client = LSPClient().from_environment()
     except Exception as e:
         print("lsp client is not initialized",file=sys.stderr)
     while True:
+        diagnostic_feedback = collect_new_diagnostics(lsp_client)
+        if diagnostic_feedback:
+            append_diagnostic_feedback(messages,diagnostic_feedback)
         chat = client.chat.completions.create(
             model=MODEL,
             messages=messages,
