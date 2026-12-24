@@ -106,7 +106,7 @@ def parseToolCall(tool_call,lsp_client=None):
         print('this is a bash command',file=sys.stderr)
         arguments = json.loads(tool_call.function.arguments)
         try:
-            out = subprocess.run(shlex.split(arguments["command"]),shell=True,capture_output=True,text=True)
+            out = subprocess.run(arguments["command"],shell=True,capture_output=True,text=True)
             return { "content": (out.stdout or "") + (out.stderr or ""),"id":tool_call.id }
         except Exception as e:
             return { "content":str(e),"id": tool_call.id }
