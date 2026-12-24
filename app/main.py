@@ -61,7 +61,7 @@ def parseToolCall(tool_call,lsp_client=None):
             
             return { 'content': content, 'id': tool_call.id }
         except Exception as e:
-            return f"Failed to read file {arguments['file_path']}: {e}"
+            return {'content':f"Failed to read file {arguments['file_path']}: {e}",'id': tool_call.id}
     elif tool_call.type == "function" and tool_call.function.name == "Write":
         print('this is a write command',file=sys.stderr)
         
@@ -101,7 +101,7 @@ def parseToolCall(tool_call,lsp_client=None):
                         pass
             return { "content" : arguments['content'] , "id": tool_call.id }    
         except Exception as e:
-            return f"failed to write in file {arguments['file_path']}: {e}"  
+            return {'content': f"failed to write in file {arguments['file_path']}: {e}",'id':tool_call.id}  
     elif tool_call.type == "function" and tool_call.function.name == "Bash":
         print('this is a bash command',file=sys.stderr)
         arguments = json.loads(tool_call.function.arguments)
