@@ -375,7 +375,6 @@ def main():
         
         for tool_call in chat.choices[0].message.tool_calls:
             res = parseToolCall(tool_call,lsp_client=lsp_client)
-            print('the tool call output:- ',res['content'],' ',res['id'],file=sys.stderr)
             messages.append({
                 "role": "tool",
                 "tool_call_id" : res['id'],
