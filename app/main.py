@@ -174,7 +174,23 @@ def parseToolCall(tool_call,lsp_client=None):
                         outStr += f"Line {start["line"]+1}:{start["character"]+1}\n"
                     content = f"found {len(res)} references accross {len(refFiles)} files: \n"+outStr
                     return {"content":content,"id":tool_call.id}
-
+    elif tool_call.type == 'function' and tool_call.function.name == "Skill":
+        arguments = json.loads(tool_call.function.arguments)
+        if arguments["name"] in os.listdir(".claude/skills"):
+            with open(f".claude/skills/{arguments["name"]}/SKILL.md","r") as f:
+                match = re.search(r"(?s)^---\s*\n.*?\n---\s*(.*)$",f.read())
+                content = match.group(1).strip()
+                try:
+                    args = arguments["args"].split(" ")
+                    content = replace_placeholders(match.group(1).strip(),args," ".join(args))
+                except:
+                    pass
+                return {
+                    "content": content,
+                    "id": tool_call.id
+                }
+            
+            
 
 def get_document_versions(lsp_client):
     versions = getattr(lsp_client, "document_versions", None)
@@ -269,7 +285,7 @@ def load_skill()-> dict:
                 skillStr += frontmatter + '\n'
     return {
             "role":"system",
-            "content":"You have access to the following skills:- \n\n"+skillStr
+            "content":"You have access to the following skills:- \n\n"+skillStr +"\n"+"If a skill matches the user's request, call the Skill tool with its name and follow the instructions it returns."
     }
 
 def replace_placeholders(body: str, args: list[str], full_args: str) -> str:
@@ -414,6 +430,21 @@ def main():
                     },
                     "required": ["operation", "filePath", "line", "character"]
                     }
+                }
+            },
+            {
+                "type": "function",
+                "function": {
+                "name": "Skill",
+                "description": "Load a skill's instructions into the conversation",
+                "parameters": {
+                    "type": "object",
+                    "required": ["name"],
+                    "properties": {
+                    "name": { "type": "string", "description": "The name of the skill to use" },
+                    "args": { "type": "string", "description": "Optional arguments for the skill" }
+                    }
+                }
                 }
             },
             ])
