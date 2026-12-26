@@ -3,6 +3,7 @@ import os
 import json
 import sys
 import subprocess
+import re
 from urllib.parse import unquote,urlparse
 from pathlib import Path
 from app.lspClient.lsp_client import LSPClient
@@ -253,6 +254,36 @@ def append_diagnostic_feedback(messages, diagnostic_feedback):
             return
     messages.append({"role": "user", "content": diagnostic_feedback})
 
+def load_skill()-> dict:
+    skillStr = ''
+    try:
+        skills = os.listdir(".claude/skills")
+    except Exception as e:
+        return
+    for skill in skills:
+        with open(f".claude/skills/{skill}/SKILL.md",'r') as md_file:
+            match = re.search(r"(?s)^---\s*\n(.*?)\n---",md_file.read())
+            frontmatter = match.group(1) if match else None
+            if frontmatter:
+                print("[load skill] added the following skill :- ",frontmatter,file=sys.stderr)
+                skillStr += frontmatter + '\n'
+    return {
+            "role":"system",
+            "content":"You have access to the following skills:- \n\n"+skillStr
+    }
+
+def invoke_skill(user_prompt: str) -> dict:
+    if user_prompt[0] == '/':
+        skillName = user_prompt[1:]
+        with open(f".claude/skills/{skillName}/SKILL.md","r") as f:
+            match = re.search(r"(?s)^---\s*\n.*?\n---\s*(.*)$",f.read())
+            prompt = match.group(1).strip() if match else None
+            # print("[Invoke Skill] the entire body is :- ",f.read(),file=sys.stderr)
+            print("[Invoke Skill] found the following match for body :- ",prompt,file=sys.stderr) 
+        return prompt
+    return user_prompt 
+                
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("-p", required=True)
@@ -262,8 +293,10 @@ def main():
         raise RuntimeError("OPENROUTER_API_KEY is not set. CodeCrafters sets it when you run `codecrafters test` or `codecrafters submit`. To run your program directly, set it to your own OpenRouter key.")
 
     client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
-
-    messages = [{"role": "user", "content": args.p}]
+    if load_skill():
+        messages = [load_skill(),{"role": "user", "content": invoke_skill(args.p)}]
+    else:
+        messages = [{"role":"user","content":args.p}]
     print("Logs from your program will appear here!", file=sys.stderr)
     lsp_client = None
     try:
