@@ -272,12 +272,25 @@ def load_skill()-> dict:
             "content":"You have access to the following skills:- \n\n"+skillStr
     }
 
+def replace_placeholders(body: str, args: list[str], full_args: str) -> str:
+    def replacer(match: re.Match) -> str:
+        token = match.group(0)
+        if token == "$ARGUMENTS":
+            return full_args
+        index = int(match.group(1))
+        # Return the argument if it exists, otherwise leave the placeholder as-is
+        return args[index] if index < len(args) else token
+
+    return re.sub(r"\$ARGUMENTS|\$(\d+)", replacer, body)
+
 def invoke_skill(user_prompt: str) -> dict:
     if user_prompt[0] == '/':
-        skillName = user_prompt[1:]
+        args      = user_prompt.split(" ")[1:]
+        skill     = user_prompt.split(" ")[0]
+        skillName = skill[1:]
         with open(f".claude/skills/{skillName}/SKILL.md","r") as f:
             match = re.search(r"(?s)^---\s*\n.*?\n---\s*(.*)$",f.read())
-            prompt = match.group(1).strip() if match else None
+            prompt = replace_placeholders(match.group(1).strip(),args," ".join(args)) if match else None
             # print("[Invoke Skill] the entire body is :- ",f.read(),file=sys.stderr)
             print("[Invoke Skill] found the following match for body :- ",prompt,file=sys.stderr) 
         return prompt
