@@ -283,18 +283,23 @@ def replace_placeholders(body: str, args: list[str], full_args: str) -> str:
 
     return re.sub(r"\$ARGUMENTS|\$(\d+)", replacer, body)
 
-def invoke_skill(user_prompt: str) -> dict:
+def invoke_skill(user_prompt: str):
+    prompts = [user_prompt]
+    skills_available = os.listdir(".claude/skills")
     if user_prompt[0] == '/':
-        args      = user_prompt.split(" ")[1:]
-        skill     = user_prompt.split(" ")[0]
-        skillName = skill[1:]
-        with open(f".claude/skills/{skillName}/SKILL.md","r") as f:
-            match = re.search(r"(?s)^---\s*\n.*?\n---\s*(.*)$",f.read())
-            prompt = replace_placeholders(match.group(1).strip(),args," ".join(args)) if match else None
-            # print("[Invoke Skill] the entire body is :- ",f.read(),file=sys.stderr)
-            print("[Invoke Skill] found the following match for body :- ",prompt,file=sys.stderr) 
-        return prompt
-    return user_prompt 
+        skills , args = [],[]
+        for arg in user_prompt.split(" "):
+            if arg[0] == '/' and arg[1:] in skills_available:
+                skills.append(arg[1:])
+            else:
+                args.append(arg)
+        for skillName in skills:
+            with open(f".claude/skills/{skillName}/SKILL.md","r") as f:
+                match = re.search(r"(?s)^---\s*\n.*?\n---\s*(.*)$",f.read())
+                prompts.append(replace_placeholders(match.group(1).strip(),args," ".join(args)) if match else None)
+                # print("[Invoke Skill] the entire body is :- ",f.read(),file=sys.stderr)
+                # print("[Invoke Skill] found the following match for body :- ",prompt,file=sys.stderr) 
+    return prompts
                 
 
 def main():
@@ -307,7 +312,9 @@ def main():
 
     client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
     if load_skill():
-        messages = [load_skill(),{"role": "user", "content": invoke_skill(args.p)}]
+        messages = [load_skill()]
+        usrMsgs  = [{"role":"user","content":prompt} for prompt in invoke_skill(args.p)]
+        messages.extend(usrMsgs)  
     else:
         messages = [{"role":"user","content":args.p}]
     print("Logs from your program will appear here!", file=sys.stderr)
