@@ -1,37 +1,13 @@
-[![progress-banner](https://backend.codecrafters.io/progress/claude-code/8398d6c5-6934-4fff-bc91-cc159fa3c815)](https://app.codecrafters.io/users/anshkarwasra?r=2qF)
+# Local AI Coding Harness
 
-This is a starting point for Python solutions to the
-["Build Your own Claude Code" Challenge](https://codecrafters.io/challenges/claude-code).
+A lightweight harness for running an AI coding assistant against local
+workspaces. It connects to an OpenAI-compatible API and gives the model an
+agent loop with tools for reading and writing files, running shell commands,
+and working with local code.
 
-Claude Code is an AI coding assistant that uses Large Language Models (LLMs) to
-understand code and perform actions through tool calls. In this challenge,
-you'll build your own Claude Code from scratch by implementing an LLM-powered
-coding assistant.
+The harness also supports Language Server Protocol (LSP) features such as
+go-to-definition, find-references, and live diagnostics, so the model can
+understand symbol relationships and react to issues in the workspace. Local
+skills from `.claude/skills` can be loaded into the conversation, including
+skills that run in a forked sub-agent.
 
-Along the way you'll learn about HTTP RESTful APIs, OpenAI-compatible tool
-calling, agent loop, and how to integrate multiple tools into an AI assistant.
-
-**Note**: If you're viewing this repo on GitHub, head over to
-[codecrafters.io](https://codecrafters.io) to try the challenge.
-
-# Passing the first stage
-
-The entry point for your `claude-code` implementation is in `app/main.py`. Study
-and uncomment the relevant code, and submit to pass the first stage:
-
-```sh
-codecrafters submit
-```
-
-# Stage 2 & beyond
-
-Note: This section is for stages 2 and beyond.
-
-1. Ensure you have `uv` installed locally.
-2. Run `./your_program.sh` to run your program, which is implemented in
-   `app/main.py`.
-3. Local runs need your own [OpenRouter API key](https://openrouter.ai/keys) in
-   the `OPENROUTER_API_KEY` environment variable. CodeCrafters sets this when
-   you submit, so you don't need a key to pass stages.
-4. Run `codecrafters submit` to submit your solution to CodeCrafters. Test
-   output will be streamed to your terminal.
