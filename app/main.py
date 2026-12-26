@@ -21,7 +21,7 @@ MODEL = os.getenv("OPENROUTER_MODEL", default="anthropic/claude-haiku-4.5")
 
 
 
-def parseToolCall(tool_call,lsp_client=None): 
+def parseToolCall(tool_call,lsp_client=None,agent_client=None): 
     '''
     Prases  the tool called during a chat request 
     tool_call: the tool call used in that perticular request.
@@ -178,13 +178,27 @@ def parseToolCall(tool_call,lsp_client=None):
         arguments = json.loads(tool_call.function.arguments)
         if arguments["name"] in os.listdir(".claude/skills"):
             with open(f".claude/skills/{arguments["name"]}/SKILL.md","r") as f:
-                match = re.search(r"(?s)^---\s*\n.*?\n---\s*(.*)$",f.read())
-                content = match.group(1).strip()
-                try:
-                    args = arguments["args"].split(" ")
-                    content = replace_placeholders(match.group(1).strip(),args," ".join(args))
-                except:
-                    pass
+                fileContent = f.read()
+                header_match = re.search(r"(?s)^---\s*\n(.*?)\n---",fileContent)
+                header = header_match.group(1) if header_match else ""
+                match = re.search(r"(?s)^---\s*\n.*?\n---\s*(.*)$",fileContent)
+                if len(header.split("\n")) > 2 and header.split("\n")[2] == 'context: fork' and agent_client:
+                    agentMsg = match.group(1).strip() if match else ""
+                    print("the agent msg is :- ",agentMsg,file=sys.stderr)
+                    messages = [{"role":"user","content":agentMsg}]
+                    subAgent = agent_client.chat.completions.create(
+                        model=MODEL,
+                        messages=messages,
+                        tools=[]
+                    )
+                    content = subAgent.choices[0].message.content or ""
+                else:    
+                    content = match.group(1).strip()
+                    try:
+                        args = arguments["args"].split(" ")
+                        content = replace_placeholders(match.group(1).strip(),args," ".join(args))
+                    except:
+                        pass
                 return {
                     "content": content,
                     "id": tool_call.id
@@ -281,7 +295,7 @@ def load_skill()-> dict:
             match = re.search(r"(?s)^---\s*\n(.*?)\n---",md_file.read())
             frontmatter = match.group(1) if match else None
             if frontmatter:
-                print("[load skill] added the following skill :- ",frontmatter,file=sys.stderr)
+                # print("[load skill] added the following skill :- ",frontmatter,file=sys.stderr)
                 skillStr += frontmatter + '\n'
     return {
             "role":"system",
@@ -458,7 +472,7 @@ def main():
         
         
         for tool_call in chat.choices[0].message.tool_calls:
-            res = parseToolCall(tool_call,lsp_client=lsp_client)
+            res = parseToolCall(tool_call,lsp_client=lsp_client,agent_client=client)
             messages.append({
                 "role": "tool",
                 "tool_call_id" : res['id'],
